@@ -2,6 +2,7 @@
 FROM ubuntu:24.04
 
 ENV DEBIAN_FRONTEND=noninteractive
+ENV PORT=2222
 
 RUN apt-get update && apt-get install -y \
     openssh-server \
@@ -22,24 +23,33 @@ RUN apt-get update && apt-get install -y \
     npm \
     unzip \
     zip \
+    procps \
     && rm -rf /var/lib/apt/lists/*
 
-RUN mkdir -p /var/run/sshd
+# Create or configure ubuntu user
+RUN if ! id ubuntu >/dev/null 2>&1; then \
+        useradd -m -s /bin/bash ubuntu; \
+    fi && \
+    usermod -s /bin/bash -aG sudo ubuntu && \
+    mkdir -p /home/ubuntu && \
+    chown -R ubuntu:ubuntu /home/ubuntu
 
-RUN useradd -m -s /bin/bash ubuntu \
-    && usermod -aG sudo ubuntu
-
+# Configure sudo
 RUN echo 'ubuntu ALL=(ALL) NOPASSWD:ALL' \
-    > /etc/sudoers.d/ubuntu \
-    && chmod 0440 /etc/sudoers.d/ubuntu
+    > /etc/sudoers.d/ubuntu && \
+    chmod 0440 /etc/sudoers.d/ubuntu
 
-RUN mkdir -p /etc/ssh/sshd_config.d \
-    && printf '%s\n' \
+# Configure SSH
+RUN mkdir -p /var/run/sshd /etc/ssh/sshd_config.d
+
+RUN printf '%s\n' \
     'Port 2222' \
+    'AddressFamily any' \
     'PasswordAuthentication yes' \
     'PermitRootLogin no' \
     'PubkeyAuthentication yes' \
     'AllowUsers ubuntu' \
+    'UsePAM yes' \
     > /etc/ssh/sshd_config.d/railway.conf
 
 COPY start.sh /start.sh
